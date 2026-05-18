@@ -11,6 +11,7 @@ from app.services.account_service import (
     delete_account,
     AccountNotFound,
     DuplicateAccountCode,
+    AccountInUse,
 )
 
 router = APIRouter(prefix="/accounts", tags=["accounts"])
@@ -71,3 +72,5 @@ def delete_account_endpoint(
         delete_account(db, account_id)
     except AccountNotFound:
         raise HTTPException(status_code=404, detail="Account not found")
+    except AccountInUse:
+        raise HTTPException(status_code=409, detail="Account has associated journal entries")

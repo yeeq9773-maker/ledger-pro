@@ -65,3 +65,43 @@ def test_delete_account(admin_client):
 def test_delete_nonexistent_account(admin_client):
     resp = admin_client.delete("/api/v1/accounts/bad-id")
     assert resp.status_code == 404
+
+
+def test_cannot_delete_account_with_journal_entries(admin_client, db):
+    import uuid
+    import datetime
+    from decimal import Decimal
+    from sqlalchemy import select
+    from app.models.journal_entry import JournalEntry, JournalEntryLine
+    from app.models.user import User
+
+    # Create account via API
+    resp = admin_client.post("/api/v1/accounts", json={"code": "9000", "name": "Test Account", "type": "ASSET"})
+    assert resp.status_code == 201
+    acct_id = resp.json()["id"]
+
+    # Get the admin user from DB
+    admin_user = db.scalar(select(User).where(User.email == "admin@test.com"))
+
+    # Create a journal entry with a line referencing this account directly in DB
+    entry = JournalEntry(
+        id=str(uuid.uuid4()),
+        date=datetime.date(2026, 1, 1),
+        description="Test entry",
+        created_by=admin_user.id,
+    )
+    db.add(entry)
+    db.flush()
+    line = JournalEntryLine(
+        id=str(uuid.uuid4()),
+        journal_entry_id=entry.id,
+        account_id=acct_id,
+        debit=Decimal("100"),
+        credit=Decimal("0"),
+    )
+    db.add(line)
+    db.commit()
+
+    # Now try to delete the account — should get 409
+    resp = admin_client.delete(f"/api/v1/accounts/{acct_id}")
+    assert resp.status_code == 409

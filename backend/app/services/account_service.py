@@ -1,5 +1,6 @@
 from sqlalchemy.orm import Session
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from app.models.account import Account
 from app.schemas.account import AccountCreate, AccountUpdate
 
@@ -9,6 +10,10 @@ class AccountNotFound(Exception):
 
 
 class DuplicateAccountCode(Exception):
+    pass
+
+
+class AccountInUse(Exception):
     pass
 
 
@@ -45,4 +50,8 @@ def update_account(db: Session, account_id: str, data: AccountUpdate) -> Account
 def delete_account(db: Session, account_id: str) -> None:
     account = get_account(db, account_id)
     db.delete(account)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise AccountInUse(account_id)
