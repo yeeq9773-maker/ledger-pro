@@ -8,6 +8,12 @@ class JournalEntryLineCreate(BaseModel):
     debit: Decimal = Decimal("0")
     credit: Decimal = Decimal("0")
 
+    @model_validator(mode="after")
+    def validate_nonzero(self):
+        if self.debit == 0 and self.credit == 0:
+            raise ValueError("A line must have a non-zero debit or credit")
+        return self
+
 
 class JournalEntryCreate(BaseModel):
     date: date
