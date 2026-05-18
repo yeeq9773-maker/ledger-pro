@@ -55,6 +55,8 @@ def update_user_endpoint(
         return update_user(db, user_id, data)
     except UserNotFound:
         raise HTTPException(status_code=404, detail="User not found")
+    except EmailAlreadyExists:
+        raise HTTPException(status_code=409, detail="Email already in use")
 
 
 @router.delete("/{user_id}", status_code=204)
