@@ -26,19 +26,14 @@ def db(db_engine):
     Session = sessionmaker(bind=db_engine)
     session = Session()
     yield session
+    session.rollback()
     session.close()
 
 
 @pytest.fixture(scope="function")
-def client(db_engine):
-    Session = sessionmaker(bind=db_engine)
-
+def client(db):
     def override_get_db():
-        session = Session()
-        try:
-            yield session
-        finally:
-            session.close()
+        yield db
 
     app.dependency_overrides[get_db] = override_get_db
     with TestClient(app) as c:
@@ -60,26 +55,41 @@ def admin_client(client, db):
 
 
 @pytest.fixture
-def accountant_client(client, db, admin_client):
+def accountant_client(db_engine, db):
     from app.services.user_service import create_user
     from app.schemas.user import UserCreate
+
+    # First user must be admin, so create admin first
+    create_user(db, UserCreate(email="admin2@test.com", password="admin123", role="admin"))
     create_user(db, UserCreate(email="accountant@test.com", password="acc123", role="accountant"))
-    resp = client.post("/api/v1/auth/login", json={"email": "accountant@test.com", "password": "acc123"})
-    old_auth = client.headers.get("Authorization")
-    client.headers["Authorization"] = f"Bearer {resp.json()['access_token']}"
-    yield client
-    if old_auth:
-        client.headers["Authorization"] = old_auth
+
+    def override_get_db():
+        yield db
+
+    app.dependency_overrides[get_db] = override_get_db
+    with TestClient(app) as c:
+        resp = c.post("/api/v1/auth/login", json={"email": "accountant@test.com", "password": "acc123"})
+        c.headers["Authorization"] = f"Bearer {resp.json()['access_token']}"
+        c._role = "accountant"
+        yield c
+    app.dependency_overrides.clear()
 
 
 @pytest.fixture
-def viewer_client(client, db, admin_client):
+def viewer_client(db_engine, db):
     from app.services.user_service import create_user
     from app.schemas.user import UserCreate
+
+    create_user(db, UserCreate(email="admin3@test.com", password="admin123", role="admin"))
     create_user(db, UserCreate(email="viewer@test.com", password="view123", role="viewer"))
-    resp = client.post("/api/v1/auth/login", json={"email": "viewer@test.com", "password": "view123"})
-    old_auth = client.headers.get("Authorization")
-    client.headers["Authorization"] = f"Bearer {resp.json()['access_token']}"
-    yield client
-    if old_auth:
-        client.headers["Authorization"] = old_auth
+
+    def override_get_db():
+        yield db
+
+    app.dependency_overrides[get_db] = override_get_db
+    with TestClient(app) as c:
+        resp = c.post("/api/v1/auth/login", json={"email": "viewer@test.com", "password": "view123"})
+        c.headers["Authorization"] = f"Bearer {resp.json()['access_token']}"
+        c._role = "viewer"
+        yield c
+    app.dependency_overrides.clear()
