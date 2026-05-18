@@ -1,5 +1,4 @@
-from decimal import Decimal
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 from sqlalchemy import select
 from app.models.journal_entry import JournalEntry, JournalEntryLine
 from app.schemas.journal_entry import JournalEntryCreate
@@ -7,6 +6,14 @@ from app.schemas.journal_entry import JournalEntryCreate
 
 class JournalEntryNotFound(Exception):
     pass
+
+
+def _query_entry(db: Session, entry_id: str) -> JournalEntry | None:
+    return db.scalar(
+        select(JournalEntry)
+        .where(JournalEntry.id == entry_id)
+        .options(selectinload(JournalEntry.lines))
+    )
 
 
 def create_entry(db: Session, data: JournalEntryCreate, user_id: str) -> JournalEntry:
@@ -26,12 +33,11 @@ def create_entry(db: Session, data: JournalEntryCreate, user_id: str) -> Journal
             credit=line.credit,
         ))
     db.commit()
-    db.refresh(entry)
-    return entry
+    return _query_entry(db, entry.id)
 
 
 def get_entry(db: Session, entry_id: str) -> JournalEntry:
-    entry = db.get(JournalEntry, entry_id)
+    entry = _query_entry(db, entry_id)
     if not entry:
         raise JournalEntryNotFound(entry_id)
     return entry
@@ -39,7 +45,11 @@ def get_entry(db: Session, entry_id: str) -> JournalEntry:
 
 def list_entries(db: Session, skip: int = 0, limit: int = 50) -> list[JournalEntry]:
     return list(db.scalars(
-        select(JournalEntry).order_by(JournalEntry.date.desc()).offset(skip).limit(limit)
+        select(JournalEntry)
+        .order_by(JournalEntry.date.desc())
+        .offset(skip)
+        .limit(limit)
+        .options(selectinload(JournalEntry.lines))
     ))
 
 
