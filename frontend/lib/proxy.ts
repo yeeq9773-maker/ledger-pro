@@ -15,7 +15,7 @@ export async function createProxy(
     return NextResponse.json({ detail: 'Unauthorized' }, { status: 401 })
   }
 
-  const suffix = slug.length ? `/${slug.join('/')}` : ''
+  const suffix = slug.length ? `/${slug.map(encodeURIComponent).join('/')}` : ''
   const url = `${FASTAPI}/api/v1${basePath}${suffix}${request.nextUrl.search}`
   const isExport = url.includes('/export')
   const body = ['GET', 'HEAD'].includes(request.method) ? undefined : await request.text()
@@ -50,6 +50,9 @@ export async function createProxy(
     })
   }
 
+  if (response.status === 204) {
+    return new NextResponse(null, { status: 204 })
+  }
   const data = await response.json().catch(() => null)
   return NextResponse.json(data ?? {}, { status: response.status })
 }
