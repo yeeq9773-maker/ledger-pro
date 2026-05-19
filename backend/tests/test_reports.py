@@ -125,3 +125,68 @@ def test_balance_sheet_fields(admin_client, seeded):
 def test_trial_balance_missing_params(admin_client):
     resp = admin_client.get("/api/v1/reports/trial-balance", params={"start": "2026-01-01"})
     assert resp.status_code == 422
+
+
+# --- Export tests (Task 9) ---
+
+def test_balance_sheet_pdf_export(admin_client, seeded):
+    resp = admin_client.get(
+        "/api/v1/reports/balance-sheet/export",
+        params={"date": "2026-01-31", "format": "pdf"},
+    )
+    assert resp.status_code == 200
+    assert resp.headers["content-type"] == "application/pdf"
+    assert resp.content[:4] == b"%PDF"
+
+
+def test_income_statement_excel_export(admin_client, seeded):
+    resp = admin_client.get(
+        "/api/v1/reports/income-statement/export",
+        params={"start": "2026-01-01", "end": "2026-01-31", "format": "excel"},
+    )
+    assert resp.status_code == 200
+    assert "spreadsheetml" in resp.headers["content-type"]
+
+
+def test_viewer_cannot_export(viewer_client, admin_client, seeded):
+    resp = viewer_client.get(
+        "/api/v1/reports/balance-sheet/export",
+        params={"date": "2026-01-31", "format": "pdf"},
+    )
+    assert resp.status_code == 403
+
+
+def test_trial_balance_pdf_export(admin_client, seeded):
+    resp = admin_client.get(
+        "/api/v1/reports/trial-balance/export",
+        params={"start": "2026-01-01", "end": "2026-01-31", "format": "pdf"},
+    )
+    assert resp.status_code == 200
+    assert resp.content[:4] == b"%PDF"
+
+
+def test_cash_flow_excel_export(admin_client, seeded):
+    resp = admin_client.get(
+        "/api/v1/reports/cash-flow/export",
+        params={"start": "2026-01-01", "end": "2026-01-31", "format": "excel"},
+    )
+    assert resp.status_code == 200
+    assert "spreadsheetml" in resp.headers["content-type"]
+
+
+# --- Dashboard tests (Task 10) ---
+
+def test_dashboard(admin_client, seeded):
+    resp = admin_client.get("/api/v1/dashboard")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert "total_assets" in body
+    assert "total_liabilities" in body
+    assert "equity" in body
+    assert "net_income_current_month" in body
+    assert isinstance(body["recent_entries"], list)
+
+
+def test_viewer_can_access_dashboard(viewer_client, admin_client, seeded):
+    resp = viewer_client.get("/api/v1/dashboard")
+    assert resp.status_code == 200
