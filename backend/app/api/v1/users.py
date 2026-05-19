@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.deps import get_current_user, require_role
+from app.models.user import User
 from app.schemas.user import UserCreate, UserOut, UserUpdate
 from app.services.user_service import (
     create_user,
@@ -28,6 +29,11 @@ def create_user_endpoint(data: UserCreate, db: Session = Depends(get_db), _=_adm
         return create_user(db, data)
     except EmailAlreadyExists:
         raise HTTPException(status_code=409, detail="Email already in use")
+
+
+@router.get("/me", response_model=UserOut)
+def get_me(current_user: User = Depends(get_current_user)):
+    return current_user
 
 
 @router.get("/{user_id}", response_model=UserOut)
